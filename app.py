@@ -61,7 +61,10 @@ def extraire_texte_article(url):
 @st.cache_data(ttl=RSS_CACHE_TTL_SECONDS, show_spinner=False)
 def charger_flux(url):
     try:
-        return feedparser.parse(url)
+        flux = feedparser.parse(url)
+        if flux.get("bozo_exception"):
+            flux["bozo_exception"] = str(flux["bozo_exception"])
+        return flux
     except Exception as exc:
         return feedparser.FeedParserDict({
             "entries": [],
@@ -449,8 +452,8 @@ with tab_events:
 
         for evt in evenements_filtres:
             date_str = formater_date(evt["date"])
-            titre = html.escape(evt["titre"])
-            source = html.escape(evt["source"])
+            titre = html.escape(str(evt["titre"]))
+            source = html.escape(str(evt["source"]))
             lien = lien_http_securise(evt["lien"])
             desc_html = (
                 f"<div class='event-desc'>{html.escape(tronquer(evt['description'], 300))}</div>"
