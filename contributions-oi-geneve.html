@@ -3,8 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Tableau de bord interactif des contributions des principaux pays donateurs aux Organisations Internationales genevoises (2017–2025), contributions assessed (AC) et volontaires (VC) en USD.">
+<meta name="theme-color" content="#2c5f8a">
+<meta name="color-scheme" content="light dark">
 <link rel="icon" type="image/png" href="https://www.systeme-de-design.gouv.fr/v1.14/asset/core/favicon/favicon/apple_touch_icon_8ffa1fa80c.png">
-<title>Contributions aux OI — 2017–2025</title>
+<title>Contributions aux OI genevoises — 2017–2025</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <style>
@@ -24,18 +27,74 @@
     --gold: #b07d2a;
     --radius: 10px;
     --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 4px 16px rgba(0,0,0,0.04);
+    --header-overlay: rgba(255,255,255,0.5);
+    --panel-shadow: 0 4px 24px rgba(0,0,0,0.12);
   }
-  body { font-family: 'DM Sans', system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+  /* ── MODE SOMBRE ── */
+  [data-theme="dark"] {
+    --bg: #16161a;
+    --surface: #1f1f25;
+    --surface2: #2a2a31;
+    --border: rgba(255,255,255,0.10);
+    --border2: rgba(255,255,255,0.20);
+    --text: #ececf0;
+    --text2: #a0a0ac;
+    --accent: #5b9bd5;
+    --accent2: #3fbf94;
+    --ac-vc: #d56b6b;
+    --gold: #d6a350;
+    --shadow: 0 1px 3px rgba(0,0,0,0.4), 0 4px 16px rgba(0,0,0,0.3);
+    --header-overlay: rgba(15,15,18,0.62);
+    --panel-shadow: 0 4px 24px rgba(0,0,0,0.5);
+  }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body { font-family: 'DM Sans', system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; transition: background .25s ease, color .25s ease; }
 
-  header { background: linear-gradient(rgba(255,255,255,0.5), rgba(255,255,255,0.5)), url('https://www.geneve.ch/sites/default/files/styles/max_1280/public/2023-08/palais-nations-cover-02.jpg.webp?itok=dLlVoecQ') center/cover; color: #000000; padding: 3rem 2rem 2rem; min-height: 300px; display: flex; flex-direction: column; justify-content: flex-end; }
-  header h1 { font-family: 'DM Serif Display', serif; font-size: 2rem; font-weight: 400; letter-spacing: -0.5px; margin-bottom: 0; background: rgba(255,255,255,0.7); padding: 0.5rem 1rem; width: fit-content; }
-  header p { font-size: .9rem; color: #000000; font-weight: 500; background: rgba(255,255,255,0.7); padding: 0.2rem 1rem 0.5rem; width: fit-content; }
+  /* Lien d'évitement (accessibilité clavier) */
+  .skip-link {
+    position: absolute; left: -999px; top: 0; z-index: 1000;
+    background: var(--accent); color: #fff; padding: .6rem 1rem; border-radius: 0 0 6px 0;
+    font-size: .85rem; font-weight: 500;
+  }
+  .skip-link:focus { left: 0; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-  .toolbar { background: var(--surface); border-bottom: 1px solid var(--border); padding: .9rem 2rem; display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }
+  header { position: relative; background: linear-gradient(var(--header-overlay), var(--header-overlay)), url('https://www.geneve.ch/sites/default/files/styles/max_1280/public/2023-08/palais-nations-cover-02.jpg.webp?itok=dLlVoecQ') center/cover; color: #000000; padding: 3rem 2rem 2rem; min-height: 300px; display: flex; flex-direction: column; justify-content: flex-end; }
+  header h1 { font-family: 'DM Serif Display', serif; font-size: 2rem; font-weight: 400; letter-spacing: -0.5px; margin-bottom: 0; background: rgba(255,255,255,0.78); color: #1a1814; padding: 0.5rem 1rem; width: fit-content; border-radius: 4px; }
+  header p { font-size: .9rem; color: #1a1814; font-weight: 500; background: rgba(255,255,255,0.78); padding: 0.2rem 1rem 0.5rem; width: fit-content; border-radius: 0 0 4px 4px; }
+
+  /* Bouton mode sombre dans le bandeau */
+  .theme-toggle {
+    position: absolute; top: 1rem; right: 1rem;
+    display: inline-flex; align-items: center; gap: 6px;
+    font-family: inherit; font-size: .8rem; font-weight: 500;
+    padding: 7px 12px; border-radius: 20px; cursor: pointer;
+    background: rgba(255,255,255,0.85); color: #1a1814;
+    border: 1px solid rgba(0,0,0,0.12); transition: background .15s, transform .15s;
+  }
+  .theme-toggle:hover { background: #fff; transform: translateY(-1px); }
+  [data-theme="dark"] .theme-toggle { background: rgba(31,31,37,0.9); color: #ececf0; border-color: rgba(255,255,255,0.18); }
+
+  .toolbar { background: var(--surface); border-bottom: 1px solid var(--border); padding: .9rem 2rem; display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; position: sticky; top: 0; z-index: 100; box-shadow: 0 1px 0 var(--border); }
   .toolbar label { font-size: .78rem; font-weight: 500; color: var(--text2); text-transform: uppercase; letter-spacing: .06em; display: flex; flex-direction: column; gap: 4px; }
   select, input { font-family: inherit; font-size: .88rem; padding: 6px 10px; border: 1px solid var(--border2); border-radius: 6px; background: var(--bg); color: var(--text); cursor: pointer; outline: none; }
   select:focus, input:focus { border-color: var(--accent); }
   .sep { width: 1px; height: 28px; background: var(--border); }
+
+  /* Boutons utilitaires (réinitialiser, export) */
+  .toolbar-actions { display: flex; gap: .5rem; margin-left: auto; flex-wrap: wrap; }
+  .btn {
+    font-family: inherit; font-size: .8rem; font-weight: 500;
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 7px 12px; border: 1px solid var(--border2); border-radius: 6px;
+    background: var(--bg); color: var(--text); cursor: pointer;
+    transition: background .15s, border-color .15s, transform .1s;
+  }
+  .btn:hover { background: var(--surface2); border-color: var(--accent); }
+  .btn:active { transform: translateY(1px); }
+  .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn-primary:hover { filter: brightness(1.08); background: var(--accent); color: #fff; }
 
   main { max-width: 1200px; margin: 0 auto; padding: 2rem; display: flex; flex-direction: column; gap: 2rem; }
 
@@ -98,7 +157,8 @@
   .chart-null-notice::before { content: '⚠'; font-size: .88rem; }
 
   .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin-bottom: 1.2rem; }
-  .tab { padding: .5rem 1.1rem; font-size: .83rem; cursor: pointer; border-bottom: 2px solid transparent; color: var(--text2); font-weight: 400; margin-bottom: -1px; transition: all .15s; }
+  .tab { font-family: inherit; background: none; border: none; border-bottom: 2px solid transparent; padding: .5rem 1.1rem; font-size: .83rem; cursor: pointer; color: var(--text2); font-weight: 400; margin-bottom: -1px; transition: color .15s, border-color .15s; }
+  .tab:hover { color: var(--text); }
   .tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 500; }
 
   .fx-table { width: 100%; border-collapse: collapse; font-size: .84rem; }
@@ -127,7 +187,7 @@
   .donor-panel {
     display: none; position: absolute; top: calc(100% + 4px); left: 0;
     background: var(--surface); border: 1px solid var(--border2); border-radius: 8px;
-    box-shadow: 0 4px 24px rgba(0,0,0,0.12); z-index: 200; min-width: 200px;
+    box-shadow: var(--panel-shadow); z-index: 200; min-width: 200px;
     padding: 6px 0;
   }
   .donor-panel.open { display: block; }
@@ -349,11 +409,45 @@ footer {
   background: linear-gradient(to right, #1a7a5e33, #1a7a5e, #1a7a5e33);
   margin: 2.5rem 0 0;
 }
+
+/* ── RESPONSIVE ─────────────────────────────────────────────────────────────── */
+@media (max-width: 900px) {
+  .charts-row { grid-template-columns: 1fr; }
+}
+@media (max-width: 680px) {
+  header { padding: 2rem 1.1rem 1.3rem; min-height: 220px; }
+  header h1 { font-size: 1.45rem; }
+  header p { font-size: .8rem; }
+  .toolbar { padding: .75rem 1.1rem; gap: .75rem; }
+  .toolbar .sep { display: none; }
+  .toolbar label, .donor-dropdown, .toolbar select { width: 100%; }
+  .toolbar select, .donor-btn { width: 100%; }
+  .toolbar-actions { margin-left: 0; width: 100%; }
+  .toolbar-actions .btn { flex: 1 1 auto; justify-content: center; }
+  main { padding: 1.1rem; gap: 1.3rem; }
+  .card { padding: 1.1rem; }
+  .kpi-val { font-size: 1.45rem; }
+  .sante-section { padding: 1.3rem 1.1rem; }
+  .theme-toggle { top: .75rem; right: .75rem; }
+}
+
+/* ── IMPRESSION ─────────────────────────────────────────────────────────────── */
+@media print {
+  .toolbar, .theme-toggle, .toolbar-actions, .tabs { display: none !important; }
+  body { background: #fff; }
+  .card, .kpi, .sante-section { box-shadow: none; border-color: #ccc; break-inside: avoid; }
+  header { min-height: auto; }
+}
 </style>
 </head>
 <body>
 
+<a class="skip-link" href="#contenu">Aller au contenu</a>
+
 <header>
+  <button type="button" class="theme-toggle" id="themeToggle" aria-pressed="false" title="Basculer le mode clair/sombre">
+    <span id="themeIcon" aria-hidden="true">🌙</span><span id="themeLabel">Mode sombre</span>
+  </button>
   <h1>Contributions aux Organisations Internationales genevoises</h1>
   <p>2017 – 2025 &nbsp;·&nbsp; Contributions Assessed (AC) &amp; Voluntary (VC) &nbsp;·&nbsp; Valeurs en USD</p>
 </header>
@@ -361,10 +455,10 @@ footer {
 <div class="toolbar">
   <label>Pays donateur
     <div class="donor-dropdown">
-      <button type="button" class="donor-btn" id="donorBtn" onclick="toggleDonorPanel()">
+      <button type="button" class="donor-btn" id="donorBtn" onclick="toggleDonorPanel()" aria-haspopup="true" aria-expanded="false" aria-controls="donorPanel">
         <span id="donorBtnLabel">France</span>
       </button>
-      <div class="donor-panel" id="donorPanel">
+      <div class="donor-panel" id="donorPanel" role="group" aria-label="Sélection des pays donateurs">
         <div class="donor-panel-actions">
           <button onclick="selectAllDonors()">Tout sélectionner</button>
           <button onclick="selectNoneDonors()">Tout désélectionner</button>
@@ -410,9 +504,13 @@ footer {
   <label>à
     <select id="yearTo"></select>
   </label>
+  <div class="toolbar-actions">
+    <button type="button" class="btn" id="resetBtn" onclick="resetFilters()" title="Réinitialiser tous les filtres">↺ Réinitialiser</button>
+    <button type="button" class="btn" id="exportBtn" onclick="exportTableCSV()" title="Exporter le tableau filtré en CSV">⭳ Export CSV</button>
+  </div>
 </div>
 
-<main>
+<main id="contenu">
   <div class="kpi-row" id="kpiRow"></div>
 
   <div class="charts-row">
@@ -442,9 +540,9 @@ footer {
 
   <div class="card">
     <h2>Tableau détaillé</h2>
-    <div class="tabs">
-      <div class="tab active" onclick="switchTab('data')">Données par année</div>
-      <div class="tab" onclick="switchTab('fx')">Taux de change</div>
+    <div class="tabs" role="tablist" aria-label="Vues du tableau détaillé">
+      <button type="button" class="tab active" role="tab" aria-selected="true" id="tab-data-btn" aria-controls="tabData" onclick="switchTab('data')">Données par année</button>
+      <button type="button" class="tab" role="tab" aria-selected="false" id="tab-fx-btn" aria-controls="tabFx" onclick="switchTab('fx')">Taux de change</button>
     </div>
     <div id="tabData">
       <div style="overflow-x:auto;"><table id="dataTable"></table></div>
@@ -555,6 +653,11 @@ function filteredYears() { return years.filter(y => y >= getYearFrom() && y <= g
 function fmt(n)  { if (!n || isNaN(n)) return '—'; return new Intl.NumberFormat('fr-FR',{maximumFractionDigits:0}).format(Math.round(n)); }
 function fmtM(n) { if (!n || isNaN(n)) return '—'; const m = n/1e6; if (m>=1000) return (m/1000).toFixed(1)+' Md'; return m.toFixed(1)+' M'; }
 
+// Couleurs des graphiques adaptées au thème (clair/sombre)
+function isDark() { return document.documentElement.getAttribute('data-theme') === 'dark'; }
+function chartTickColor() { return isDark() ? '#a0a0ac' : '#6b6458'; }
+function chartGridColor() { return isDark() ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)'; }
+
 // Get value for a single donor+org+year combo
 function getVal(donor, org, year, type) {
   const d = data[type]?.[donor]?.[org]?.[String(year)];
@@ -588,6 +691,11 @@ function getActiveOrgs() {
 
 // Animation compteur : fait monter les valeurs numériques dans les .kpi-val
 function animateKPICounters() {
+  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduceMotion) {
+    document.querySelectorAll('#kpiRow .kpi-val[data-final]').forEach(el => { el.textContent = el.dataset.final; });
+    return;
+  }
   document.querySelectorAll('#kpiRow .kpi-val[data-target]').forEach(el => {
     const target = parseFloat(el.dataset.target);
     const suffix = el.dataset.suffix || '';
@@ -804,8 +912,8 @@ function updateLineChart() {
         }
       } } },
       scales: {
-        y: { ticks: { callback: v => fmtM(v), font: { size: 11 } }, grid: { color: 'rgba(0,0,0,0.05)' } },
-        x: { ticks: { font: { size: 11 } }, grid: { display: false } }
+        y: { ticks: { callback: v => fmtM(v), font: { size: 11 }, color: chartTickColor() }, grid: { color: chartGridColor() } },
+        x: { ticks: { font: { size: 11 }, color: chartTickColor() }, grid: { display: false } }
       }
     }
   });
@@ -844,7 +952,7 @@ function updatePieChart() {
     options: {
       responsive: true, maintainAspectRatio: false,
       plugins: {
-        legend: { position: 'right', labels: { boxWidth: 10, font: { size: 11 }, padding: 8 } },
+        legend: { position: 'right', labels: { boxWidth: 10, font: { size: 11 }, padding: 8, color: chartTickColor() } },
         tooltip: { callbacks: { label: ctx => `${ctx.label}: ${fmtM(ctx.raw)} USD` } }
       }
     }
@@ -886,8 +994,8 @@ function updateBarChart() {
       indexAxis: 'y', responsive: true, maintainAspectRatio: false,
       plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${fmt(ctx.raw)} USD` } } },
       scales: {
-        x: { stacked: true, ticks: { callback: v => fmtM(v), font: { size: 10 } }, grid: { color: 'rgba(0,0,0,0.05)' } },
-        y: { stacked: true, ticks: { font: { size: 11 } }, grid: { display: false } }
+        x: { stacked: true, ticks: { callback: v => fmtM(v), font: { size: 10 }, color: chartTickColor() }, grid: { color: chartGridColor() } },
+        y: { stacked: true, ticks: { font: { size: 11 }, color: chartTickColor() }, grid: { display: false } }
       }
     }
   });
@@ -958,9 +1066,15 @@ function updateFxTable() {
 
 // ── TABS ──────────────────────────────────────────────────────────────────────
 function switchTab(tab) {
-  document.querySelectorAll('.tab').forEach((t, i) => t.classList.toggle('active', (i===0 && tab==='data') || (i===1 && tab==='fx')));
-  document.getElementById('tabData').style.display = tab==='data' ? '' : 'none';
-  document.getElementById('tabFx').style.display   = tab==='fx'   ? '' : 'none';
+  const isData = tab === 'data';
+  const dataBtn = document.getElementById('tab-data-btn');
+  const fxBtn   = document.getElementById('tab-fx-btn');
+  dataBtn.classList.toggle('active', isData);
+  fxBtn.classList.toggle('active', !isData);
+  dataBtn.setAttribute('aria-selected', isData);
+  fxBtn.setAttribute('aria-selected', !isData);
+  document.getElementById('tabData').style.display = isData ? '' : 'none';
+  document.getElementById('tabFx').style.display   = isData ? 'none' : '';
 }
 
 // ── UPDATE ALL ────────────────────────────────────────────────────────────────
@@ -973,17 +1087,24 @@ function update() {
 }
 
 // ── DONOR DROPDOWN ────────────────────────────────────────────────────────────
-function toggleDonorPanel() {
+function setDonorPanel(open) {
   const panel = document.getElementById('donorPanel');
   const btn   = document.getElementById('donorBtn');
-  const isOpen = panel.classList.toggle('open');
-  btn.classList.toggle('open', isOpen);
+  panel.classList.toggle('open', open);
+  btn.classList.toggle('open', open);
+  btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+function toggleDonorPanel() {
+  setDonorPanel(!document.getElementById('donorPanel').classList.contains('open'));
 }
 
 document.addEventListener('click', function(e) {
-  if (!e.target.closest('.donor-dropdown')) {
-    document.getElementById('donorPanel').classList.remove('open');
-    document.getElementById('donorBtn').classList.remove('open');
+  if (!e.target.closest('.donor-dropdown')) setDonorPanel(false);
+});
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape' && document.getElementById('donorPanel').classList.contains('open')) {
+    setDonorPanel(false);
+    document.getElementById('donorBtn').focus();
   }
 });
 
@@ -1031,6 +1152,83 @@ function init() {
 }
 
 init();
+
+// ── MODE SOMBRE ───────────────────────────────────────────────────────────────
+function applyTheme(theme) {
+  const dark = theme === 'dark';
+  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  const btn = document.getElementById('themeToggle');
+  if (btn) {
+    btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+    document.getElementById('themeIcon').textContent  = dark ? '☀️' : '🌙';
+    document.getElementById('themeLabel').textContent = dark ? 'Mode clair' : 'Mode sombre';
+  }
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', dark ? '#16161a' : '#2c5f8a');
+}
+function toggleTheme() {
+  const next = isDark() ? 'light' : 'dark';
+  try { localStorage.setItem('oi-theme', next); } catch(e){}
+  applyTheme(next);
+  update();          // re-rendre les graphiques avec les bonnes couleurs
+  updateSante();
+}
+(function initTheme() {
+  let pref = null;
+  try { pref = localStorage.getItem('oi-theme'); } catch(e){}
+  if (!pref) pref = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  applyTheme(pref);
+  const btn = document.getElementById('themeToggle');
+  if (btn) btn.addEventListener('click', toggleTheme);
+})();
+
+// ── RÉINITIALISER LES FILTRES ──────────────────────────────────────────────────
+function resetFilters() {
+  document.querySelectorAll('input[name="donor"]').forEach(cb => { cb.checked = (cb.value === 'France'); });
+  document.getElementById('orgSelect').value  = 'all';
+  document.getElementById('typeSelect').value = 'TOTAL';
+  document.getElementById('yearFrom').value   = String(years[0]);
+  document.getElementById('yearTo').value     = String(years[years.length-1]);
+  updateDonorLabel();
+  update();
+}
+
+// ── EXPORT CSV DU TABLEAU FILTRÉ ───────────────────────────────────────────────
+function exportTableCSV() {
+  const fy = filteredYears();
+  const activeDonors = getActiveDonors();
+  const type = getType();
+  const activeOrgs = getActiveOrgs();
+  const sep = ';';
+  const esc = v => `"${String(v).replace(/"/g, '""')}"`;
+
+  const rows = [];
+  rows.push(['Pays', 'Organisation', ...fy.map(String)].map(esc).join(sep));
+  const totals = {}; fy.forEach(y => totals[y] = 0);
+  activeDonors.forEach(donor => {
+    activeOrgs.forEach(org => {
+      const cells = fy.map(y => {
+        if (isNullVal(donor, org, y, type)) return 'N/D';
+        const v = getVal(donor, org, y, type);
+        totals[y] += v;
+        return Math.round(v);
+      });
+      rows.push([donor, org, ...cells].map(esc).join(sep));
+    });
+  });
+  rows.push(['Total', '', ...fy.map(y => Math.round(totals[y]))].map(esc).join(sep));
+
+  const csv = '\uFEFF' + rows.join('\r\n');   // BOM pour Excel/UTF-8
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `contributions_OI_${type}_${fy[0]}-${fy[fy.length-1]}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 // ══════════════════════════════════════════════════════════════════════════════
 // SECTION SANTÉ — données France (AC+VC)
