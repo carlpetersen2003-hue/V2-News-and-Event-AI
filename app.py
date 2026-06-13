@@ -2,18 +2,39 @@ import streamlit as st
 import feedparser
 import requests
 import re
+import html
 from bs4 import BeautifulSoup
 from mistralai import Mistral
-from datetime import datetime
-import time
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+
+st.set_page_config(page_title="Think Tanks Monitor", layout="wide", page_icon="🔭")
 
 # ==============================
 # CONFIGURATION MISTRAL
 # ==============================
 
-client = Mistral(api_key=st.secrets["MISTRAL_API_KEY"])
-
 MAX_CHARS = 12000
+MISTRAL_MODEL = "mistral-small-latest"
+NOTEBOOKLM_URL = "https://notebooklm.google.com/notebook/6c5a02cc-b53e-4247-895d-501b4b938951?addSource=true"
+RSS_CACHE_TTL_SECONDS = 300
+
+
+@st.cache_resource(show_spinner=False)
+def creer_client_mistral(api_key):
+    return Mistral(api_key=api_key)
+
+
+def obtenir_client_mistral():
+    try:
+        api_key = st.secrets.get("MISTRAL_API_KEY")
+    except Exception:
+        api_key = None
+
+    if not api_key:
+        return None
+
+    return creer_client_mistral(api_key)
 
 
 # ==============================
@@ -37,14 +58,45 @@ def extraire_texte_article(url):
         return ""
 
 
+@st.cache_data(ttl=RSS_CACHE_TTL_SECONDS, show_spinner=False)
+def charger_flux(url):
+    try:
+        return feedparser.parse(url)
+    except Exception as exc:
+        return feedparser.FeedParserDict({
+            "entries": [],
+            "feed": {},
+            "bozo": True,
+            "bozo_exception": str(exc),
+        })
+
+
 def nettoyer_html(raw_html):
     cleanr = re.compile('<.*?>')
     return re.sub(cleanr, '', raw_html)
 
 
+def tronquer(texte, longueur):
+    if len(texte) <= longueur:
+        return texte
+    return texte[:longueur].rstrip() + "..."
+
+
+def lien_http_securise(url):
+    if isinstance(url, str) and url.startswith(("http://", "https://")):
+        return html.escape(url, quote=True)
+    return "#"
+
+
 # ==============================
 # FONCTION : PARSING DATE
 # ==============================
+
+def normaliser_datetime(dt):
+    if dt.tzinfo is not None:
+        return dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return dt
+
 
 def parser_date(entry):
     """Extrait et formate la date d'une entrée RSS."""
@@ -52,23 +104,21 @@ def parser_date(entry):
         t = getattr(entry, attr, None)
         if t:
             try:
-                return datetime(*t[:6])
+                return normaliser_datetime(datetime(*t[:6]))
             except Exception:
                 pass
     # Fallback : lire la date brute
     for attr in ['published', 'updated']:
         raw = entry.get(attr, '')
         if raw:
-            for fmt in [
-                "%a, %d %b %Y %H:%M:%S %z",
-                "%a, %d %b %Y %H:%M:%S GMT",
-                "%Y-%m-%dT%H:%M:%S%z",
-                "%Y-%m-%dT%H:%M:%SZ",
-            ]:
-                try:
-                    return datetime.strptime(raw[:len(fmt)], fmt)
-                except Exception:
-                    pass
+            try:
+                return normaliser_datetime(parsedate_to_datetime(raw))
+            except Exception:
+                pass
+            try:
+                return normaliser_datetime(datetime.fromisoformat(raw.replace("Z", "+00:00")))
+            except Exception:
+                pass
     return None
 
 
@@ -110,9 +160,16 @@ def est_evenement(entry):
 
 def generer_resume(texte):
     try:
+        client = obtenir_client_mistral()
+        if client is None:
+            return "Clé MISTRAL_API_KEY manquante : ajoutez-la dans les secrets Streamlit pour activer les résumés IA."
+
+        if not texte.strip():
+            return "Aucun texte exploitable n'a été trouvé pour générer un résumé."
+
         texte_utilise = texte[:MAX_CHARS]
         response = client.chat.complete(
-            model="mistral-small-latest",
+            model=MISTRAL_MODEL,
             messages=[
                 {
                     "role": "user",
@@ -190,8 +247,6 @@ EVENEMENTS_FEEDS = {
 # INTERFACE STREAMLIT
 # ==============================
 
-st.set_page_config(page_title="Think Tanks Monitor", layout="wide", page_icon="🔭")
-
 st.markdown("""
 <style>
     .event-card {
@@ -252,9 +307,10 @@ with tab_publi:
     for nom_flux, url_flux in PUBLICATIONS_FEEDS.items():
 
         st.header(nom_flux)
-        flux = feedparser.parse(url_flux)
+        flux = charger_flux(url_flux)
+        entries = flux.get("entries", [])
 
-        if not flux.entries:
+        if not entries:
             st.error(f"Flux vide ou invalide pour {nom_flux}")
             continue
 
@@ -262,22 +318,25 @@ with tab_publi:
         if key_affichage not in st.session_state:
             st.session_state[key_affichage] = False
 
-        articles_a_afficher = flux.entries if st.session_state[key_affichage] else flux.entries[:5]
+        articles_a_afficher = entries if st.session_state[key_affichage] else entries[:5]
 
         for article in articles_a_afficher:
 
-            with st.expander(f"📌 {article.title}"):
+            titre_article = article.get('title', 'Sans titre')
+            lien_article = article.get('link', '#')
+
+            with st.expander(f"📌 {titre_article}"):
 
                 st.write(f"**Auteur** : {article.get('author', 'Inconnu')}")
-                st.write(f"**Source** : {flux.feed.get('title', nom_flux)}")
+                st.write(f"**Source** : {flux.get('feed', {}).get('title', nom_flux)}")
 
-                texte_complet = extraire_texte_article(article.link)
+                texte_complet = extraire_texte_article(lien_article)
                 if len(texte_complet) < 800:
                     texte_complet = nettoyer_html(article.get('summary', ''))
 
-                st.write(f"**Aperçu :** {texte_complet[:500]}...")
+                st.write(f"**Aperçu :** {tronquer(texte_complet, 500)}")
 
-                key_resume = f"resume_{nom_flux}_{article.link}"
+                key_resume = f"resume_{nom_flux}_{lien_article}"
                 if key_resume not in st.session_state:
                     st.session_state[key_resume] = None
 
@@ -289,20 +348,24 @@ with tab_publi:
                 if st.session_state[key_resume]:
                     st.info(st.session_state[key_resume])
 
-                st.markdown(f"🧐 [Lire l'article complet]({article.link})")
+                st.markdown(f"🧐 [Lire l'article complet]({lien_article})")
 
                 if st.button("💬 Poser des questions à l'article", key=f"ask_{key_resume}"):
+                    st.session_state[f"notebook_{key_resume}"] = True
+
+                if st.session_state.get(f"notebook_{key_resume}", False):
                     st.text_area(
                         "Texte prêt à être copié dans NotebookLM :",
                         texte_complet,
-                        height=300
+                        height=300,
+                        key=f"text_{key_resume}",
                     )
                     st.link_button(
                         "Ouvrir NotebookLM",
-                        "https://notebooklm.google.com/notebook/6c5a02cc-b53e-4247-895d-501b4b938951?addSource=true"
+                        NOTEBOOKLM_URL
                     )
 
-        if not st.session_state[key_affichage] and len(flux.entries) > 5:
+        if not st.session_state[key_affichage] and len(entries) > 5:
             if st.button("⬇️ Afficher plus", key=f"more_{nom_flux}"):
                 st.session_state[key_affichage] = True
                 st.rerun()
@@ -326,15 +389,13 @@ with tab_events:
 
     for nom_source, config in EVENEMENTS_FEEDS.items():
         with st.spinner(f"Chargement {nom_source}..."):
-            try:
-                flux = feedparser.parse(config["url"])
-            except Exception:
-                continue
+            flux = charger_flux(config["url"])
+            entries = flux.get("entries", [])
 
-        if not flux.entries:
+        if not entries:
             continue
 
-        for entry in flux.entries:
+        for entry in entries:
             est_evt = est_evenement(entry)
             if not est_evt:
                 continue
@@ -388,13 +449,19 @@ with tab_events:
 
         for evt in evenements_filtres:
             date_str = formater_date(evt["date"])
-            desc_html = f"<div class='event-desc'>{evt['description'][:300]}…</div>" if evt["description"] else ""
+            titre = html.escape(evt["titre"])
+            source = html.escape(evt["source"])
+            lien = lien_http_securise(evt["lien"])
+            desc_html = (
+                f"<div class='event-desc'>{html.escape(tronquer(evt['description'], 300))}</div>"
+                if evt["description"] else ""
+            )
 
             st.markdown(f"""
 <div class="event-card">
     <div class="event-date">📅 {date_str}</div>
-    <div class="event-title"><a href="{evt['lien']}" target="_blank">{evt['titre']}</a></div>
-    <div class="event-source">{evt['source']}</div>
+    <div class="event-title"><a href="{lien}" target="_blank">{titre}</a></div>
+    <div class="event-source">{source}</div>
     {desc_html}
 </div>
 """, unsafe_allow_html=True)
